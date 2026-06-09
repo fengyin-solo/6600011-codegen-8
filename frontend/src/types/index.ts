@@ -37,6 +37,28 @@ export interface Recording {
   frames: RecordingFrame[];
 }
 
+export interface ThresholdRange {
+  enabled: boolean;
+  min: number;
+  max: number;
+}
+
+export interface ThresholdConfig {
+  focus: ThresholdRange;
+  relaxation: ThresholdRange;
+  fatigue: ThresholdRange;
+}
+
+export type ThresholdMetric = 'focus' | 'relaxation' | 'fatigue';
+
+export interface ThresholdAlert {
+  id: string;
+  metric: ThresholdMetric;
+  value: number;
+  direction: 'above' | 'below';
+  timestamp: number;
+}
+
 export interface PlaybackState {
   isPlaying: boolean;
   currentTime: number;

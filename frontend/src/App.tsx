@@ -5,6 +5,8 @@ import { ChannelSelector } from './components/ChannelSelector';
 import { BrainStateDashboard } from './components/BrainStateDashboard';
 import { CorrelationChart } from './components/CorrelationChart';
 import { RecordingPanel } from './components/RecordingPanel';
+import { ThresholdSettings } from './components/ThresholdSettings';
+import { ThresholdNotification } from './components/ThresholdNotification';
 
 const App: React.FC = () => (
   <div style={{ display: 'flex', height: '100vh', fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif' }}>
@@ -24,10 +26,12 @@ const App: React.FC = () => (
         </div>
         <div style={{ flex: '0 0 340px', maxWidth: '400px' }}>
           <BrainStateDashboard />
+          <ThresholdSettings />
           <RecordingPanel />
         </div>
       </div>
     </main>
+    <ThresholdNotification />
   </div>
 );
 export default App;

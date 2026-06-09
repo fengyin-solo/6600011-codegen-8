@@ -1,7 +1,29 @@
 import { create } from 'zustand';
-import { EEGData, BandPower, BrainState, CorrelationData, Recording, RecordingFrame, PlaybackState } from '../types';
+import { EEGData, BandPower, BrainState, CorrelationData, Recording, RecordingFrame, PlaybackState, ThresholdConfig, ThresholdAlert, ThresholdMetric } from '../types';
 
 const STORAGE_KEY = 'eeg_recordings';
+const THRESHOLD_KEY = 'eeg_threshold_config';
+
+const DEFAULT_THRESHOLD: ThresholdConfig = {
+  focus: { enabled: true, min: 0, max: 80 },
+  relaxation: { enabled: true, min: 0, max: 70 },
+  fatigue: { enabled: true, min: 0, max: 60 },
+};
+
+const loadThresholdConfig = (): ThresholdConfig => {
+  try {
+    const stored = localStorage.getItem(THRESHOLD_KEY);
+    return stored ? JSON.parse(stored) : DEFAULT_THRESHOLD;
+  } catch {
+    return DEFAULT_THRESHOLD;
+  }
+};
+
+const saveThresholdConfig = (config: ThresholdConfig) => {
+  try {
+    localStorage.setItem(THRESHOLD_KEY, JSON.stringify(config));
+  } catch {}
+};
 
 const loadRecordings = (): Recording[] => {
   try {
@@ -32,6 +54,8 @@ interface EEGState {
   playbackMode: boolean;
   activeRecording: Recording | null;
   playbackState: PlaybackState;
+  thresholdConfig: ThresholdConfig;
+  thresholdAlerts: ThresholdAlert[];
   setEEGData: (d: EEGData | null) => void;
   setChannel: (c: string) => void;
   setBandPower: (b: BandPower | null) => void;
@@ -47,6 +71,9 @@ interface EEGState {
   setPlaybackTime: (time: number) => void;
   togglePlayback: () => void;
   setPlaybackPlaying: (playing: boolean) => void;
+  updateThresholdConfig: (config: ThresholdConfig) => void;
+  dismissAlert: (id: string) => void;
+  clearAlerts: () => void;
 }
 
 export const useEEGStore = create<EEGState>((set, get) => ({
@@ -67,11 +94,50 @@ export const useEEGStore = create<EEGState>((set, get) => ({
     currentTime: 0,
     currentFrame: null,
   },
+  thresholdConfig: loadThresholdConfig(),
+  thresholdAlerts: [],
   setEEGData: (d) => set({ eegData: d }),
   setChannel: (c) => set({ selectedChannel: c }),
   setBandPower: (b) => set({ bandPower: b }),
   setStreaming: (v) => set({ isStreaming: v }),
-  setBrainState: (s) => set({ brainState: s }),
+  setBrainState: (s) => {
+    const { thresholdConfig, thresholdAlerts } = get();
+    const newAlerts: ThresholdAlert[] = [];
+    if (s) {
+      const metrics: { key: ThresholdMetric; value: number }[] = [
+        { key: 'focus', value: s.focus },
+        { key: 'relaxation', value: s.relaxation },
+        { key: 'fatigue', value: s.fatigue },
+      ];
+      for (const { key, value } of metrics) {
+        const range = thresholdConfig[key];
+        if (!range.enabled) continue;
+        if (value > range.max) {
+          newAlerts.push({
+            id: `alert_${Date.now()}_${key}_above`,
+            metric: key,
+            value,
+            direction: 'above',
+            timestamp: Date.now(),
+          });
+        } else if (value < range.min) {
+          newAlerts.push({
+            id: `alert_${Date.now()}_${key}_below`,
+            metric: key,
+            value,
+            direction: 'below',
+            timestamp: Date.now(),
+          });
+        }
+      }
+    }
+    const existingIds = new Set(thresholdAlerts.map(a => a.id));
+    const uniqueNew = newAlerts.filter(a => !existingIds.has(a.id));
+    set({
+      brainState: s,
+      thresholdAlerts: uniqueNew.length > 0 ? [...uniqueNew, ...thresholdAlerts].slice(0, 50) : thresholdAlerts,
+    });
+  },
   setCorrelationData: (c) => set({ correlationData: c }),
   startRecording: () => {
     const { selectedChannel } = get();
@@ -192,5 +258,15 @@ export const useEEGStore = create<EEGState>((set, get) => ({
         isPlaying: playing,
       },
     });
+  },
+  updateThresholdConfig: (config) => {
+    saveThresholdConfig(config);
+    set({ thresholdConfig: config });
+  },
+  dismissAlert: (id) => {
+    set({ thresholdAlerts: get().thresholdAlerts.filter(a => a.id !== id) });
+  },
+  clearAlerts: () => {
+    set({ thresholdAlerts: [] });
   },
 }));

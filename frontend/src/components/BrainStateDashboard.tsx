@@ -1,5 +1,6 @@
 import React from 'react';
 import { useEEGStore } from '../store/eeg';
+import { ThresholdMetric } from '../types';
 
 const CHANNEL_NAMES: Record<string, string> = {
   Fp1: '左前额', Fp2: '右前额', F3: '左额', F4: '右额',
@@ -7,33 +8,101 @@ const CHANNEL_NAMES: Record<string, string> = {
   O1: '左枕', O2: '右枕'
 };
 
-const ScoreBar: React.FC<{ label: string; value: number; color: string; icon: string }> = ({ label, value, color, icon }) => {
+const ScoreBar: React.FC<{
+  label: string;
+  value: number;
+  color: string;
+  icon: string;
+  thresholdEnabled?: boolean;
+  thresholdMin?: number;
+  thresholdMax?: number;
+}> = ({ label, value, color, icon, thresholdEnabled, thresholdMin, thresholdMax }) => {
+  const isExceeding = thresholdEnabled && (value > (thresholdMax ?? 100) || value < (thresholdMin ?? 0));
+
   return (
     <div style={{ marginBottom: '14px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
         <span style={{ fontSize: '13px', fontWeight: 500, color: '#333', display: 'flex', alignItems: 'center', gap: '6px' }}>
           <span>{icon}</span>
           {label}
+          {isExceeding && (
+            <span style={{
+              fontSize: '10px',
+              fontWeight: 600,
+              color: '#fff',
+              background: color,
+              padding: '1px 6px',
+              borderRadius: '8px',
+              animation: 'alertBlink 1s infinite',
+            }}>
+              ⚠ 超限
+            </span>
+          )}
         </span>
-        <span style={{ fontSize: '16px', fontWeight: 700, color }}>{value.toFixed(1)}</span>
+        <span style={{ fontSize: '16px', fontWeight: 700, color: isExceeding ? color : color }}>
+          {value.toFixed(1)}
+          {thresholdEnabled && (
+            <span style={{ fontSize: '10px', fontWeight: 400, color: '#aaa', marginLeft: '4px' }}>
+              ({thresholdMin}-{thresholdMax})
+            </span>
+          )}
+        </span>
       </div>
-      <div style={{ height: '10px', background: '#e0e0e0', borderRadius: '5px', overflow: 'hidden' }}>
+      <div style={{ height: '10px', background: '#e0e0e0', borderRadius: '5px', overflow: 'hidden', position: 'relative' }}>
+        {thresholdEnabled && (
+          <div style={{
+            position: 'absolute',
+            left: `${thresholdMin ?? 0}%`,
+            width: `${((thresholdMax ?? 100) - (thresholdMin ?? 0))}%`,
+            height: '100%',
+            background: `${color}15`,
+            borderRadius: '5px',
+            zIndex: 0,
+          }} />
+        )}
         <div
           style={{
             height: '100%',
             width: `${Math.min(100, Math.max(0, value))}%`,
-            background: color,
+            background: isExceeding ? color : color,
             borderRadius: '5px',
             transition: 'width 0.5s ease-out',
+            position: 'relative',
+            zIndex: 1,
+            boxShadow: isExceeding ? `0 0 8px ${color}60` : 'none',
           }}
         />
+        {thresholdEnabled && (
+          <>
+            <div style={{
+              position: 'absolute',
+              left: `${thresholdMin ?? 0}%`,
+              top: 0,
+              height: '100%',
+              width: '2px',
+              background: color,
+              opacity: 0.6,
+              zIndex: 2,
+            }} />
+            <div style={{
+              position: 'absolute',
+              left: `${thresholdMax ?? 100}%`,
+              top: 0,
+              height: '100%',
+              width: '2px',
+              background: color,
+              opacity: 0.6,
+              zIndex: 2,
+            }} />
+          </>
+        )}
       </div>
     </div>
   );
 };
 
 export const BrainStateDashboard: React.FC = () => {
-  const { brainState, selectedChannel, playbackMode, activeRecording, playbackState } = useEEGStore();
+  const { brainState, selectedChannel, playbackMode, activeRecording, playbackState, thresholdConfig } = useEEGStore();
   const channelName = CHANNEL_NAMES[selectedChannel] || selectedChannel;
 
   if (!brainState) {
@@ -124,9 +193,33 @@ export const BrainStateDashboard: React.FC = () => {
         </div>
       </div>
 
-      <ScoreBar label="专注度" value={brainState.focus} color="#1976d2" icon="🎯" />
-      <ScoreBar label="放松度" value={brainState.relaxation} color="#388e3c" icon="🍃" />
-      <ScoreBar label="疲劳度" value={brainState.fatigue} color="#d32f2f" icon="😴" />
+      <ScoreBar
+        label="专注度"
+        value={brainState.focus}
+        color="#1976d2"
+        icon="🎯"
+        thresholdEnabled={thresholdConfig.focus.enabled}
+        thresholdMin={thresholdConfig.focus.min}
+        thresholdMax={thresholdConfig.focus.max}
+      />
+      <ScoreBar
+        label="放松度"
+        value={brainState.relaxation}
+        color="#388e3c"
+        icon="🍃"
+        thresholdEnabled={thresholdConfig.relaxation.enabled}
+        thresholdMin={thresholdConfig.relaxation.min}
+        thresholdMax={thresholdConfig.relaxation.max}
+      />
+      <ScoreBar
+        label="疲劳度"
+        value={brainState.fatigue}
+        color="#d32f2f"
+        icon="😴"
+        thresholdEnabled={thresholdConfig.fatigue.enabled}
+        thresholdMin={thresholdConfig.fatigue.min}
+        thresholdMax={thresholdConfig.fatigue.max}
+      />
 
       <div style={{ marginTop: '16px', paddingTop: '12px', borderTop: '1px solid #eee', fontSize: '11px', color: '#999', textAlign: 'right' }}>
         最后更新: {new Date(brainState.timestamp).toLocaleTimeString()}
@@ -136,6 +229,10 @@ export const BrainStateDashboard: React.FC = () => {
         @keyframes pulse {
           0%, 100% { transform: scale(1); opacity: 1; }
           50% { transform: scale(1.08); opacity: 0.85; }
+        }
+        @keyframes alertBlink {
+          0%, 100% { opacity: 1; }
+          50% { opacity: 0.4; }
         }
       `}</style>
     </div>
